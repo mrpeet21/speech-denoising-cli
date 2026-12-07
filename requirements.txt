@@ -1,0 +1,10 @@
+# VAD и аудио
+torch
+silero-vad>=6
+numpy
+scipy
+soundfile
+matplotlib
+
+# позже, блок Данила:
+# faster-whisper
