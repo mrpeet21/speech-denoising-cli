@@ -108,6 +108,19 @@ def energy_vad_pauses(audio: np.ndarray, sr: int) -> tuple[list[tuple[int, int]]
     return (raw if usable else []), usable
 
 
+def initial_pause_estimate(audio: np.ndarray, sr: int) -> float:
+    """Estimate leading silence with the same simple energy threshold as the fallback VAD."""
+    win, hop = max(1, int(.030 * sr)), max(1, int(.010 * sr))
+    if len(audio) < win:
+        return 0.0
+    starts = np.arange(0, len(audio) - win + 1, hop)
+    rms = np.array([np.sqrt(np.mean(audio[s:s + win] ** 2)) for s in starts])
+    threshold = max(float(np.percentile(rms, 15)) * 1.55,
+                    float(np.percentile(rms, 95)) * 0.10, 1e-5)
+    speech = np.flatnonzero(rms > threshold)
+    return float(starts[speech[0]] / sr) if len(speech) else len(audio) / sr
+
+
 def spectral_subtract(audio: np.ndarray, sr: int, intervals: list[tuple[int, int]]) -> np.ndarray:
     if not intervals:
         raise ValueError("no usable noise intervals")
@@ -175,7 +188,7 @@ def main() -> None:
             raise SystemExit(f"{src}: expected 16000 Hz, got {sr}")
         sample_id = src.stem
         write_wav(args.output / "clean" / f"{sample_id}.wav", clean, sr)
-        pauses_by_noise = {}
+        initial_pause = initial_pause_estimate(clean, sr)
         for noise_kind in ("white", "pink"):
             for level in args.snr:
                 rng = np.random.default_rng(seed_for(sample_id, noise_kind, level))
@@ -187,7 +200,6 @@ def main() -> None:
                 write_wav(args.output / "noisy" / case / f"{sample_id}.wav", noisy, sr)
                 first = [(0, min(len(noisy), int(.5 * sr)))]
                 pauses, has_pauses = energy_vad_pauses(noisy, sr)
-                pauses_by_noise[case] = pauses
                 for method, spans in (("first_0p5s", first), ("vad_pauses_energy", pauses)):
                     status, enhanced, detail = "ok", None, ""
                     if method == "vad_pauses_energy" and not has_pauses:
@@ -222,7 +234,10 @@ def main() -> None:
         w = csv.writer(f)
         w.writerow(["sample_id", "reference_text", "speaker_id", "has_initial_pause", "notes"])
         for src in files:
-            w.writerow([src.stem, "", "", "", ""])
+            clean, sr = read_wav(src)
+            pause = initial_pause_estimate(clean, sr)
+            w.writerow([src.stem, "", "", round(pause, 3), pause >= 0.25,
+                        "Automatic energy estimate; verify by listening"])
     print(f"Processed {len(files)} clean recordings; wrote {len(rows)} metric rows to {args.output / 'metrics.csv'}")
 
 
