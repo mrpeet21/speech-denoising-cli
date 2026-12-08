@@ -1,20 +1,20 @@
-sample_id,reference_text,speaker_id,has_initial_pause,notes
-1668,,,,
-1692,,,,
-1704,,,,
-1722,,,,
-1725,,,,
-1751,,,,
-1757,,,,
-1762,,,,
-1763,,,,
-1780,,,,
-1781,,,,
-1791,,,,
-1819,,,,
-1822,,,,
-1852,,,,
-1884,,,,
-1903,,,,
-1917,,,,
-1926,,,,
+﻿sample_id,reference_text,speaker_id,initial_silence_estimate_sec,has_initial_pause_estimate,notes
+1668,,,0.79,True,Automatic energy estimate; verify by listening
+1692,,,0.59,True,Automatic energy estimate; verify by listening
+1704,,,0.6,True,Automatic energy estimate; verify by listening
+1722,,,1.2,True,Automatic energy estimate; verify by listening
+1725,,,0.39,True,Automatic energy estimate; verify by listening
+1751,,,0.18,False,Automatic energy estimate; verify by listening
+1757,,,1.49,True,Automatic energy estimate; verify by listening
+1762,,,0.89,True,Automatic energy estimate; verify by listening
+1763,,,0.52,True,Automatic energy estimate; verify by listening
+1780,,,1.07,True,Automatic energy estimate; verify by listening
+1781,,,0.18,False,Automatic energy estimate; verify by listening
+1791,,,0.75,True,Automatic energy estimate; verify by listening
+1819,,,0.18,False,Automatic energy estimate; verify by listening
+1822,,,0.7,True,Automatic energy estimate; verify by listening
+1852,,,0.18,False,Automatic energy estimate; verify by listening
+1884,,,0.93,True,Automatic energy estimate; verify by listening
+1903,,,0.18,False,Automatic energy estimate; verify by listening
+1917,,,0.97,True,Automatic energy estimate; verify by listening
+1926,,,0.18,False,Automatic energy estimate; verify by listening
