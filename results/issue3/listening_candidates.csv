@@ -1,1 +1,4 @@
-cat: results/issue3/listening_candidates.csv: No such file or directory
+﻿candidate_reason,sample_id,noise_type,snr_db,method,snr_change_db,clean_wav,noisy_wav,processed_wav,interpretation
+lowest_snr_gain_candidate,1725,pink,10,first_0p5s,2.845,clean/1725.wav,noisy/pink_snr10/1725.wav,processed/pink_snr10/first_0p5s/1725.wav,Candidate for listening only; SNR alone does not establish intelligibility or WER.
+highest_snr_gain_candidate,1781,pink,5,first_0p5s,8.597,clean/1781.wav,noisy/pink_snr5/1781.wav,processed/pink_snr5/first_0p5s/1781.wav,Candidate for listening only; SNR alone does not establish intelligibility or WER.
+largest_estimator_difference_candidate,1781,pink,5,first_0p5s,8.597,clean/1781.wav,noisy/pink_snr5/1781.wav,processed/pink_snr5/first_0p5s/1781.wav,Candidate for listening only; SNR alone does not establish intelligibility or WER.
