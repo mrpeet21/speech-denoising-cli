@@ -1,5 +1,2 @@
-numpy
-scipy
-# Optional quality metrics. Omit these to leave PESQ/STOI fields blank.
-pesq
-pystoi
+-r requirements.txt
+faster-whisper
