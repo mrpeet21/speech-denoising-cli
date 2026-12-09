@@ -11,6 +11,7 @@ import re
 import unicodedata
 from pathlib import Path
 import json
+from collections import defaultdict
 
 
 def normalize(text: str) -> list[str]:
@@ -18,7 +19,7 @@ def normalize(text: str) -> list[str]:
     return re.findall(r"[\w]+", text, flags=re.UNICODE)
 
 
-def wer(reference: str, hypothesis: str) -> float:
+def word_errors(reference: str, hypothesis: str) -> tuple[int, int]:
     ref, hyp = normalize(reference), normalize(hypothesis)
     if not ref:
         raise ValueError("reference_text must contain at least one word")
@@ -28,7 +29,7 @@ def wer(reference: str, hypothesis: str) -> float:
         for j, hw in enumerate(hyp, 1):
             cur.append(min(cur[-1] + 1, prev[j] + 1, prev[j - 1] + (rw != hw)))
         prev = cur
-    return prev[-1] / len(ref)
+    return prev[-1], len(ref)
 
 
 def load_refs(path: Path) -> dict[str, str]:
@@ -38,6 +39,53 @@ def load_refs(path: Path) -> dict[str, str]:
             raise SystemExit("Reference CSV needs sample_id and reference_text columns")
         refs = {r["sample_id"]: r["reference_text"].strip() for r in rows}
     return {k: v for k, v in refs.items() if v}
+
+
+def write_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
+    with path.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def summarize_wer(index: dict, counts: dict) -> tuple[list[dict], list[dict]]:
+    variants = ("clean", "noisy", "first_0p5s", "vad_pauses")
+    totals = defaultdict(lambda: [0, 0, 0])
+    candidates = []
+    for sample, noise, snr, variant in sorted(counts):
+        if variant != "noisy":
+            continue
+        keys = [(sample, "", "", "clean"), *((sample, noise, snr, method) for method in variants[1:])]
+        if all(key in counts for key in keys):
+            for key, method in zip(keys, variants):
+                errors, words = counts[key]
+                total = totals[noise, snr, method]
+                total[0] += errors
+                total[1] += words
+                total[2] += 1
+
+        if keys[0] not in index:
+            continue
+        noisy_key = (sample, noise, snr, "noisy")
+        noisy_errors, words = counts[noisy_key]
+        for key in keys[2:]:
+            if key not in counts:
+                continue
+            delta = counts[key][0] - noisy_errors
+            outcome = "improved" if delta < 0 else "worsened" if delta > 0 else "unchanged"
+            candidates.append({
+                "sample_id": sample, "noise_type": noise, "snr_db": snr, "method": key[3],
+                "outcome": outcome, "wer_change": round(delta / words, 6),
+                "clean_wav": index[keys[0]]["wav"], "noisy_wav": index[noisy_key]["wav"],
+                "output_wav": index[key]["wav"],
+            })
+
+    summary = [
+        {"noise_type": noise, "snr_db": snr, "variant": method, "samples": samples,
+         "word_errors": errors, "reference_words": words, "wer": round(errors / words, 6)}
+        for (noise, snr, method), (errors, words, samples) in sorted(totals.items())
+    ]
+    return summary, candidates
 
 
 def main() -> None:
@@ -67,25 +115,31 @@ def main() -> None:
         noise, _, snr = cond.partition("_snr")
         variants.append((p.stem, p, method, noise, snr))
     hypotheses = []
+    counts = {}
     for sample, path, variant, noise, snr in variants:
         segs, _ = model.transcribe(str(path), language=args.language, beam_size=5, vad_filter=False)
         text = " ".join(s.text.strip() for s in segs).strip()
+        score = ""
+        if sample in refs:
+            errors, words = word_errors(refs[sample], text)
+            counts[sample, noise, snr, variant] = (errors, words)
+            score = round(errors / words, 6)
         hypotheses.append({"sample_id": sample, "variant": variant, "noise_type": noise,
-                           "snr_db": snr, "wav": path.as_posix(), "hypothesis": text,
-                           "wer": round(wer(refs[sample], text), 6) if sample in refs else ""})
+                           "snr_db": snr, "wav": path.as_posix(), "hypothesis": text, "wer": score})
     args.results.mkdir(parents=True, exist_ok=True)
     fields = list(hypotheses[0]) if hypotheses else ["sample_id", "variant", "noise_type", "snr_db", "wav", "hypothesis", "wer"]
-    with (args.results / "asr_transcripts.csv").open("w", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(hypotheses)
+    write_csv(args.results / "asr_transcripts.csv", fields, hypotheses)
     if refs:
-        with (args.results / "wer.csv").open("w", encoding="utf-8-sig", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(hypotheses)
-        # Find perceptual/recognition trade-offs and save an auditable shortlist.
-        import numpy as np
-        import soundfile as sf
-        import matplotlib.pyplot as plt
+        write_csv(args.results / "wer.csv", fields, hypotheses)
         hyp_index = {(r["sample_id"], r["noise_type"], r["snr_db"], r["variant"]): r
                      for r in hypotheses}
+        summary, candidates = summarize_wer(hyp_index, counts)
+        write_csv(args.results / "wer_summary.csv",
+                  ["noise_type", "snr_db", "variant", "samples", "word_errors", "reference_words", "wer"],
+                  summary)
+        write_csv(args.results / "listening_candidates.csv",
+                  ["sample_id", "noise_type", "snr_db", "method", "outcome", "wer_change",
+                   "clean_wav", "noisy_wav", "output_wav"], candidates)
         metric_index = {}
         metrics_path = args.results / "metrics.csv"
         if metrics_path.exists():
@@ -99,7 +153,7 @@ def main() -> None:
             noisy_h = hyp_index.get((sample, noise, snr, "noisy"))
             if not out or not noisy_h or out["wer"] == "" or noisy_h["wer"] == "":
                 continue
-            wer_worse = float(out["wer"]) > float(noisy_h["wer"])
+            wer_worse = counts[sample, noise, snr, method][0] > counts[sample, noise, snr, "noisy"][0]
             metric_names = [k for k in ("pesq", "stoi") if m.get(f"{k}_output") and m.get(f"{k}_noisy")
                             and float(m[f"{k}_output"]) > float(m[f"{k}_noisy"])]
             if wer_worse and metric_names:
@@ -108,6 +162,9 @@ def main() -> None:
                         "wer_output": out["wer"], "output_wav": out["wav"]}
                 divergences.append(item)
                 if len(divergences) <= 10:
+                    import matplotlib.pyplot as plt
+                    import soundfile as sf
+
                     clean_path = args.results / "clean" / f"{sample}.wav"
                     noisy_path = args.results / "noisy" / f"{noise}_snr{snr}" / f"{sample}.wav"
                     out_path = Path(out["wav"])
@@ -121,9 +178,9 @@ def main() -> None:
                     fig.suptitle(f"{sample} | {noise} {snr} dB | {method}")
                     fig.savefig(args.results / f"divergence_{sample}_{noise}_{snr}_{method}.png", dpi=140)
                     plt.close(fig)
-        with (args.results / "divergence_examples.csv").open("w", encoding="utf-8-sig", newline="") as f:
-            dfields = list(divergences[0]) if divergences else ["sample_id", "noise_type", "snr_db", "method", "improved_metrics", "wer_noisy", "wer_output", "output_wav"]
-            w = csv.DictWriter(f, fieldnames=dfields); w.writeheader(); w.writerows(divergences)
+        write_csv(args.results / "divergence_examples.csv",
+                  ["sample_id", "noise_type", "snr_db", "method", "improved_metrics",
+                   "wer_noisy", "wer_output", "output_wav"], divergences)
         (args.results / "divergence_summary.json").write_text(json.dumps({"count": len(divergences), "plots_written": min(10, len(divergences))}, indent=2), encoding="utf-8")
         print(f"Scored {sum(bool(r['wer'] != '') for r in hypotheses)} variants; see {args.results / 'wer.csv'}")
         print(f"PESQ/STOI-up, WER-worse examples: {len(divergences)}; see divergence_examples.csv and spectrogram PNGs")
