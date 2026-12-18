@@ -279,6 +279,6 @@ PESQ оценивает качество речи по сравнению с ч�
 
 - [x] [№1](https://github.com/mrpeet21/speech-denoising-cli/issues/1) — Екатерина реализовала спектральное вычитание.
 - [x] [№2](https://github.com/mrpeet21/speech-denoising-cli/issues/2) и [№4](https://github.com/mrpeet21/speech-denoising-cli/issues/4) — Анастасия реализовала VAD, CLI и демо Streamlit.
-- [x] [Скрипты эксперимента](https://github.com/mrpeet21/speech-denoising-cli/pull/5) — Даниил (`danyakyd`) добавил генерацию шумов, сравнение двух методов и расчёт WER, PESQ и STOI.
+- [x] [Скрипты эксперимента](https://github.com/mrpeet21/speech-denoising-cli/pull/5) — Даниил добавил генерацию шумов, сравнение двух методов и расчёт WER, PESQ и STOI.
 
 Чеклисты и критерии готовности находятся в разделе [Issues](https://github.com/mrpeet21/speech-denoising-cli/issues).
